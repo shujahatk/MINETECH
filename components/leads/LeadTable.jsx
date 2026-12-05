@@ -240,6 +240,7 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
     next.search = q.trim();
     setFilters(next);
     setSearchInput(q.trim());
+    if (next.classification) setActiveTabClassification(next.classification);
     const p = parseInt(sp.get('page') || '1', 10);
     if (p > 1) setPage(p);
     setReady(true);
@@ -280,35 +281,20 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
     sortDir: sort.dir,
   });
 
-  // Authoritative classification counts from server (never fall back to page-size 25 counts when server counts exist)
+  // Authoritative classification counts from server (never derive database-wide counts from a 25-row page)
   const displayClassificationCounts = useMemo(() => {
-    if (
-      classificationCounts &&
-      typeof classificationCounts.all === 'number' &&
-      (classificationCounts.all > 0 || (leads || []).length === 0)
-    ) {
+    if (classificationCounts && typeof classificationCounts.all === 'number') {
       return classificationCounts;
     }
-    let b = 0;
-    let s = 0;
-    let bs = 0;
-    let u = 0;
-    (leads || []).forEach((lead) => {
-      const role = lead.classification || lead.leadRole || 'Unassigned';
-      if (role === 'Buyer') b++;
-      else if (role === 'Seller') s++;
-      else if (role === 'Buyer & Seller') bs++;
-      else u++;
-    });
     return {
-      all: total || (leads || []).length,
-      buyers: b,
-      sellers: s,
-      buyer_and_sellers: bs,
-      unassigned: u,
-      unclassified: u,
+      all: total ?? 0,
+      buyers: null,
+      sellers: null,
+      buyer_and_sellers: null,
+      unassigned: null,
+      unclassified: null,
     };
-  }, [classificationCounts, leads, total]);
+  }, [classificationCounts, total]);
 
   // Server clamped an out-of-range page (e.g. after deleting the last row of a page)
   useEffect(() => {

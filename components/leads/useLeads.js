@@ -153,14 +153,44 @@ export function useLeads({ enabled = true, view, filters, page, limit, sortBy, s
     setNonce((n) => n + 1);
   }, []);
 
-  /** Update one or many leads in place (no network). Other cached pages are dropped since membership may change. */
+  /** Update one or many leads in place (no network). Also updates classificationCounts immediately if role changed. */
   const patchLead = useCallback(
     (idOrIds, patch) => {
       const ids = new Set([].concat(idOrIds));
       const cur = dataRef.current;
+      const newRole = patch.classification || patch.leadRole || patch.role;
+      let nextCounts = cur.classificationCounts
+        ? { ...cur.classificationCounts }
+        : { all: cur.total || 0, buyers: 0, sellers: 0, buyer_and_sellers: 0, unassigned: 0, unclassified: 0 };
+
+      const roleToKey = (r) =>
+        r === 'Buyer'
+          ? 'buyers'
+          : r === 'Seller'
+            ? 'sellers'
+            : r === 'Buyer & Seller'
+              ? 'buyer_and_sellers'
+              : 'unassigned';
+
+      const updatedLeads = cur.leads.map((l) => {
+        if (!ids.has(l.id) && !ids.has(l._id)) return l;
+        if (newRole) {
+          const oldRole = l.classification || l.leadRole || 'Unassigned';
+          if (oldRole !== newRole) {
+            const oldKey = roleToKey(oldRole);
+            const newKey = roleToKey(newRole);
+            nextCounts[oldKey] = Math.max(0, (nextCounts[oldKey] || 0) - 1);
+            nextCounts[newKey] = (nextCounts[newKey] || 0) + 1;
+            nextCounts.unclassified = nextCounts.unassigned;
+          }
+        }
+        return { ...l, ...patch };
+      });
+
       const next = {
         ...cur,
-        leads: cur.leads.map((l) => (ids.has(l.id) || ids.has(l._id) ? { ...l, ...patch } : l)),
+        leads: updatedLeads,
+        classificationCounts: nextCounts,
       };
       commit(next);
       leadsCache.clear();
@@ -174,12 +204,28 @@ export function useLeads({ enabled = true, view, filters, page, limit, sortBy, s
     (ids) => {
       const gone = new Set(ids);
       const cur = dataRef.current;
+      const removed = cur.leads.filter((l) => gone.has(l.id) || gone.has(l._id));
       const leads = cur.leads.filter((l) => !gone.has(l.id) && !gone.has(l._id));
-      const total = Math.max(0, (cur.total || 0) - (cur.leads.length - leads.length));
+      const total = Math.max(0, (cur.total || 0) - removed.length);
+
+      let nextCounts = cur.classificationCounts ? { ...cur.classificationCounts } : null;
+      if (nextCounts) {
+        nextCounts.all = Math.max(0, (nextCounts.all ?? cur.total ?? 0) - removed.length);
+        for (const r of removed) {
+          const role = r.classification || r.leadRole || 'Unassigned';
+          if (role === 'Buyer') nextCounts.buyers = Math.max(0, (nextCounts.buyers || 0) - 1);
+          else if (role === 'Seller') nextCounts.sellers = Math.max(0, (nextCounts.sellers || 0) - 1);
+          else if (role === 'Buyer & Seller') nextCounts.buyer_and_sellers = Math.max(0, (nextCounts.buyer_and_sellers || 0) - 1);
+          else nextCounts.unassigned = Math.max(0, (nextCounts.unassigned || 0) - 1);
+        }
+        nextCounts.unclassified = nextCounts.unassigned;
+      }
+
       const next = {
         ...cur,
         leads,
         total,
+        ...(nextCounts ? { classificationCounts: nextCounts } : {}),
         pagination: { ...cur.pagination, total, totalPages: Math.max(1, Math.ceil(total / (cur.pagination?.limit || limit))) },
       };
       commit(next);
@@ -192,6 +238,7 @@ export function useLeads({ enabled = true, view, filters, page, limit, sortBy, s
   return {
     leads: data.leads,
     total: data.total,
+    classificationCounts: data.classificationCounts,
     pagination: data.pagination,
     loading,
     refreshing,
