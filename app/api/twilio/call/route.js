@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { makeOutboundCall } from '@/lib/services/twilioService';
-import { connectToDatabase } from '@/lib/db/mongoose';
-import Lead from '@/lib/models/Lead';
+import { supabaseAdmin } from '@/lib/supabase';
 import { isLeadSuppressed, checkContactHours } from '@/lib/services/leadService';
 import { requireAuth } from '@/lib/middleware/authGuard';
 
@@ -9,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   const auth = await requireAuth(request);
-  if (auth instanceof Response) return auth;
+  if (!auth.authenticated) return auth.response;
 
   try {
     const { leadId, to, forceOutsideHours = false } = await request.json();
@@ -17,11 +16,13 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: 'Phone number is required' }, { status: 400 });
     }
 
-    await connectToDatabase();
-
-    // 1. DNC / Suppression Guard
     if (leadId) {
-      const lead = await Lead.findById(leadId);
+      const { data: lead } = await supabaseAdmin
+        .from('leads')
+        .select('*')
+        .eq('id', leadId)
+        .maybeSingle();
+
       if (lead) {
         if (isLeadSuppressed(lead, 'phone')) {
           return NextResponse.json(
@@ -30,7 +31,6 @@ export async function POST(request) {
           );
         }
 
-        // 2. Contact Hours Guard
         const hours = checkContactHours(lead);
         if (!hours.canContact && !forceOutsideHours) {
           return NextResponse.json(
@@ -46,7 +46,8 @@ export async function POST(request) {
       }
     }
 
-    const callRecord = await makeOutboundCall({ leadId, to });
+    const userId = auth.user?.id || auth.user?._id || null;
+    const callRecord = await makeOutboundCall({ leadId, to, userId });
     return NextResponse.json({ success: true, data: callRecord }, { status: 201 });
   } catch (err) {
     console.error('[Twilio Call Error]:', err.message);

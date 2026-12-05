@@ -71,6 +71,35 @@ function NextAction({ lead, today }) {
   );
 }
 
+const CONTACT_BADGE_MAP = {
+  EMAIL_REPLIED: { label: 'Replied', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25' },
+  SUCCESSFULLY_REACHED: { label: 'Reached', cls: 'bg-primary/10 text-primary border-primary/25' },
+  EMAIL_SENT: { label: 'Email Sent', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25' },
+  NO_ANSWER: { label: 'No Answer', cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25' },
+  EMAIL_BOUNCED: { label: 'Bounced', cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25' },
+  CONTACTED: { label: 'Contacted', cls: 'bg-muted text-foreground border-border' },
+  NEVER_CONTACTED: { label: 'Never', cls: 'bg-muted/50 text-muted-foreground border-border/60' },
+};
+
+function ContactStatusBadge({ status = 'NEVER_CONTACTED', totalEmails = 0, totalCalls = 0 }) {
+  const cfg = CONTACT_BADGE_MAP[status] || CONTACT_BADGE_MAP.NEVER_CONTACTED;
+  const touches = [];
+  if (totalEmails > 0) touches.push(`${totalEmails}e`);
+  if (totalCalls > 0) touches.push(`${totalCalls}c`);
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${cfg.cls}`}>
+        {cfg.label}
+      </span>
+      {touches.length > 0 && (
+        <span className="text-[10px] font-mono text-muted-foreground" title={`${totalEmails} emails, ${totalCalls} calls`}>
+          {touches.join(' · ')}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function LeadRowImpl({ lead, selected, isActive = false, today, onToggle, onOpen, onRoleChange }) {
   const id = lead.id;
 
@@ -164,11 +193,24 @@ function LeadRowImpl({ lead, selected, isActive = false, today, onToggle, onOpen
         )}
       </td>
 
+      <td className="hidden whitespace-nowrap border-b border-border/60 px-3 py-2 md:table-cell">
+        <ContactStatusBadge
+          status={lead.contactStatus}
+          totalEmails={lead.totalEmails || 0}
+          totalCalls={lead.totalCalls || 0}
+        />
+      </td>
+
       <td className="hidden whitespace-nowrap border-b border-border/60 px-3 py-2 lg:table-cell">
         {lead.lastContactedAt ? (
-          <span className="text-xs text-foreground" title={new Date(lead.lastContactedAt).toLocaleString()}>
-            {timeAgo(lead.lastContactedAt)}
-          </span>
+          <div className="leading-tight" title={new Date(lead.lastContactedAt).toLocaleString()}>
+            <div className="text-xs text-foreground">{timeAgo(lead.lastContactedAt)}</div>
+            {(lead.lastContactChannel || lead.lastContactOutcome) && (
+              <div className="text-[10px] text-muted-foreground capitalize">
+                {[lead.lastContactChannel, lead.lastContactOutcome].filter(Boolean).join(' · ')}
+              </div>
+            )}
+          </div>
         ) : (
           <span className="text-xs text-muted-foreground/60">Never</span>
         )}

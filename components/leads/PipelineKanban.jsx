@@ -146,9 +146,8 @@ export default function PipelineKanban({ leads = [], onSelectLead, onUpdateStage
                 handleStageChange(droppedId, stage.id, e);
               }
             }}
-            className={`min-w-[280px] max-w-[320px] flex-1 bg-muted/30 border border-border border-t-2 ${stage.color} rounded-xl p-2.5 flex flex-col justify-between space-y-2.5 transition-colors ${
-              isTargeted ? 'ring-2 ring-primary bg-primary/5 border-primary/40' : ''
-            }`}
+            className={`min-w-[280px] max-w-[320px] flex-1 bg-muted/30 border border-border border-t-2 ${stage.color} rounded-xl p-2.5 flex flex-col justify-between space-y-2.5 transition-colors ${isTargeted ? 'ring-2 ring-primary bg-primary/5 border-primary/40' : ''
+              }`}
           >
             {/* Stage Column Header */}
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -226,12 +225,11 @@ export default function PipelineKanban({ leads = [], onSelectLead, onUpdateStage
 
                       {/* Product, Role & Application classification pills */}
                       <div className="flex flex-wrap gap-1 items-center">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                          lead.classification === 'Buyer' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25' :
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${lead.classification === 'Buyer' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25' :
                           lead.classification === 'Seller' ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/25' :
-                          lead.classification === 'Buyer & Seller' ? 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/25' :
-                          'bg-muted text-muted-foreground border-border'
-                        }`}>
+                            lead.classification === 'Buyer & Seller' ? 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/25' :
+                              'bg-muted text-muted-foreground border-border'
+                          }`}>
                           {lead.classification || lead.leadRole || 'Unassigned'}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 text-[10px] font-semibold truncate max-w-[170px]">

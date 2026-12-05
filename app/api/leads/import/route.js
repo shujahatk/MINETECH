@@ -163,7 +163,7 @@ export async function POST(request) {
       const normalizedCompany = company.toLowerCase().trim();
       const jobTitle = (row[columnMap.job_title] || row.Title || row.Position || row.role || row.job_title || 'Commercial / Sourcing Lead').trim();
       const website = (row[columnMap.website] || row.Website || row.website || '').trim();
-      const supplierType = (row[columnMap.supplier_type] || row['Supplier type'] || row.Type || row.lead_type || row['Lead Type'] || 'Producer / Processor').trim();
+      const supplierType = (row[columnMap.supplier_type] || row['Supplier type'] || row.lead_type || row['Lead Type'] || '').trim();
       const industry = (row[columnMap.niche] || row[columnMap.industry] || row.Industry || row.industry || supplierType || 'Industrial Minerals').trim();
 
       const locationNote = (row[columnMap.location_note] || row['Location / origin note'] || row.Location || '').trim();
@@ -255,30 +255,29 @@ export async function POST(request) {
       const rawRole = (
         row.classification ||
         row.Classification ||
+        row.lead_role ||
+        row['Lead Role'] ||
+        row.leadRole ||
         row.role ||
         row.Role ||
         row['Buyer/Seller'] ||
         row['Buyer / Seller'] ||
         row['buyer_or_seller'] ||
-        row.lead_type ||
-        row['Lead Type'] ||
-        row.type ||
-        row.Type ||
-        supplierType ||
         ''
       ).toLowerCase().trim();
 
       let rowClassification = 'Unassigned';
       if (
-        (rawRole.includes('buyer') && (rawRole.includes('seller') || rawRole.includes('producer') || rawRole.includes('supplier'))) ||
+        (rawRole.includes('buyer') && (rawRole.includes('seller') || rawRole.includes('supplier') || rawRole.includes('exporter'))) ||
+        rawRole === 'buyer_and_seller' ||
         rawRole.includes('both') ||
         rawRole.includes('buyer & seller') ||
         rawRole.includes('buyer and seller')
       ) {
         rowClassification = 'Buyer & Seller';
-      } else if (rawRole.includes('buyer') || rawRole.includes('client') || rawRole.includes('customer') || rawRole.includes('purchaser')) {
+      } else if (rawRole === 'buyer' || rawRole === 'buyers' || rawRole === 'purchaser' || rawRole === 'importer') {
         rowClassification = 'Buyer';
-      } else if (rawRole.includes('seller') || rawRole.includes('producer') || rawRole.includes('processor') || rawRole.includes('supplier') || rawRole.includes('vendor') || rawRole.includes('mine')) {
+      } else if (rawRole === 'seller' || rawRole === 'sellers' || rawRole === 'supplier' || rawRole === 'exporter') {
         rowClassification = 'Seller';
       } else if (['Buyer', 'Seller', 'Buyer & Seller'].includes(defaultClassification)) {
         rowClassification = defaultClassification;

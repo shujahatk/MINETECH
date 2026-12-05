@@ -30,6 +30,7 @@ export const EMPTY_FILTERS = {
   owner: '',
   campaign: '',
   followUp: '',
+  contactStatus: '',
   classification: '',
   product: '',
 };

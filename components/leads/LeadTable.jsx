@@ -79,9 +79,20 @@ const FOLLOW_UP_OPTIONS = [
   { id: 'none', label: 'No next action date' },
 ];
 
+const CONTACT_STATUS_OPTIONS = [
+  { id: 'never_contacted', label: 'Never Contacted' },
+  { id: 'contacted', label: 'Contacted' },
+  { id: 'successfully_reached', label: 'Successfully Reached' },
+  { id: 'no_answer', label: 'No Answer' },
+  { id: 'email_sent', label: 'Email Sent' },
+  { id: 'email_replied', label: 'Email Replied' },
+  { id: 'follow_up_due', label: 'Follow-up Due' },
+  { id: 'follow_up_overdue', label: 'Follow-up Overdue' },
+];
+
 const PAGE_SIZES = [25, 50, 100];
 const BOARD_LIMIT = 100;
-const FILTER_KEYS = ['temperature', 'status', 'owner', 'campaign', 'followUp', 'product', 'classification'];
+const FILTER_KEYS = ['temperature', 'status', 'owner', 'campaign', 'followUp', 'contactStatus', 'product', 'classification'];
 
 /* ------------------------------------------------------------------ */
 /* Small presentational helpers                                         */
@@ -269,12 +280,12 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
     sortDir: sort.dir,
   });
 
-  // Authoritative classification counts with live-data fallback
+  // Authoritative classification counts from server (never fall back to page-size 25 counts when server counts exist)
   const displayClassificationCounts = useMemo(() => {
     if (
       classificationCounts &&
-      typeof classificationCounts.buyers === 'number' &&
-      (classificationCounts.buyers > 0 || classificationCounts.sellers > 0 || classificationCounts.unassigned > 0)
+      typeof classificationCounts.all === 'number' &&
+      (classificationCounts.all > 0 || (leads || []).length === 0)
     ) {
       return classificationCounts;
     }
@@ -592,6 +603,15 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
       <FilterSelect label="Follow-up" value={filters.followUp} onChange={(v) => setFilter('followUp', v)}>
         <option value="">Any follow-up</option>
         {FOLLOW_UP_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </FilterSelect>
+
+      <FilterSelect label="Contact Status" value={filters.contactStatus} onChange={(v) => setFilter('contactStatus', v)}>
+        <option value="">All contact states</option>
+        {CONTACT_STATUS_OPTIONS.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
@@ -931,8 +951,9 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
                   <SortHeader label="Status" column="status" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Priority" column="score" sort={sort} onSort={toggleSort} />
                   <PlainHeader className="hidden xl:table-cell">Owner</PlainHeader>
-                  <PlainHeader className="hidden lg:table-cell">Last contact</PlainHeader>
-                  <PlainHeader className="hidden lg:table-cell">Next action</PlainHeader>
+                  <PlainHeader className="hidden md:table-cell">Contact</PlainHeader>
+                  <SortHeader label="Last contact" column="lastContact" sort={sort} onSort={toggleSort} className="hidden lg:table-cell" />
+                  <SortHeader label="Next action" column="nextFollowUp" sort={sort} onSort={toggleSort} className="hidden lg:table-cell" />
                   <th scope="col" className="sticky top-0 z-10 h-9 w-8 border-b border-border bg-card" aria-hidden="true" />
                 </tr>
               </thead>

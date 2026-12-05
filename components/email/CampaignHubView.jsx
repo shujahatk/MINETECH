@@ -84,7 +84,7 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
   const hasActiveCampaign = campaigns.some((c) =>
     ['running', 'queued', 'sending', 'processing'].includes(String(c.status || '').toLowerCase())
   );
-  useVisibleInterval(fetchCampaigns, 8000, hasActiveCampaign);
+  useVisibleInterval(fetchCampaigns, hasActiveCampaign ? 3500 : 15000, hasActiveCampaign);
 
   const handleCampaignAction = async (id, action) => {
     setActionLoading(`${id}-${action}`);
@@ -375,12 +375,21 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
             const campId = camp.id || camp._id;
             const statusUpper = String(camp.status || 'DRAFT').toUpperCase();
             const totalRecipients = camp.totalRecipients || camp.recipientCount || camp.stats?.total || 0;
+            const queued = camp.stats?.queued ?? 0;
+            const sendingCount = camp.stats?.sending ?? 0;
             const sent = camp.stats?.sent || 0;
             const delivered = camp.stats?.delivered || 0;
             const opened = camp.stats?.opened || 0;
+            const clicked = camp.stats?.clicked || 0;
             const replied = camp.stats?.replied || 0;
-            const failed = camp.stats?.failed || camp.stats?.bounced || 0;
-            const percent = totalRecipients > 0 ? Math.min(100, Math.round((sent / totalRecipients) * 100)) : 0;
+            const failed = camp.stats?.failed || 0;
+            const bounced = camp.stats?.bounced || 0;
+            const remaining = camp.stats?.remaining ?? Math.max(0, totalRecipients - sent - failed);
+            const ratePerMin = camp.stats?.processing_rate_per_min || 0;
+            const lastActivityAt = camp.stats?.last_processed_at || camp.updated_at || camp.updatedAt;
+            const nextRetryAt = camp.stats?.next_retry_at || null;
+            const lastError = camp.stats?.last_error || '';
+            const percent = totalRecipients > 0 ? Math.min(100, Math.round(((sent + failed) / totalRecipients) * 100)) : 0;
             const isAiPersonalized = camp.ai_strategy?.enabled || camp.aiStrategy?.enabled || camp.stats?.is_personalized_workspace;
 
             return (
@@ -500,19 +509,28 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
                 </div>
 
                 {/* Progress & Live Delivery Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
-                  <div className="space-y-1.5 md:col-span-1">
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-center">
+                  <div className="space-y-1.5 lg:col-span-1">
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>Dispatch Progress</span>
                       <span className="font-mono font-semibold text-foreground">{percent}%</span>
                     </div>
                     <Progress value={percent} className="h-1.5" />
-                    <p className="text-[10px] text-muted-foreground tabular-nums">
-                      {sent} of {totalRecipients} dispatched
-                    </p>
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
+                      <span>{sent} sent / {totalRecipients} total</span>
+                      <span>{remaining} left</span>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 md:col-span-3 text-center bg-muted/20 border border-border/60 rounded-lg p-2">
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 lg:col-span-3 text-center bg-muted/20 border border-border/60 rounded-lg p-2">
+                    <div>
+                      <p className="text-xs font-bold text-foreground tabular-nums">{queued}</p>
+                      <p className="text-[10px] text-muted-foreground">Queued</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-amber-500 tabular-nums">{sendingCount}</p>
+                      <p className="text-[10px] text-muted-foreground">Sending</p>
+                    </div>
                     <div>
                       <p className="text-xs font-bold text-foreground tabular-nums">{delivered}</p>
                       <p className="text-[10px] text-muted-foreground">Delivered</p>
@@ -522,6 +540,10 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
                       <p className="text-[10px] text-muted-foreground">Opened</p>
                     </div>
                     <div>
+                      <p className="text-xs font-bold text-primary tabular-nums">{clicked}</p>
+                      <p className="text-[10px] text-muted-foreground">Clicked</p>
+                    </div>
+                    <div>
                       <p className="text-xs font-bold text-emerald-500 tabular-nums">{replied}</p>
                       <p className="text-[10px] text-muted-foreground">Replied</p>
                     </div>
@@ -529,9 +551,29 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
                       <p className={`text-xs font-bold tabular-nums ${failed > 0 ? 'text-rose-500' : 'text-muted-foreground'}`}>
                         {failed}
                       </p>
+                      <p className="text-[10px] text-muted-foreground">Failed</p>
+                    </div>
+                    <div>
+                      <p className={`text-xs font-bold tabular-nums ${bounced > 0 ? 'text-rose-500' : 'text-muted-foreground'}`}>
+                        {bounced}
+                      </p>
                       <p className="text-[10px] text-muted-foreground">Bounced</p>
                     </div>
                   </div>
+                </div>
+
+                {/* Processing Telemetry Footer */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground pt-1 border-t border-border/40">
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                    {ratePerMin > 0 && <span>Rate: <strong className="text-foreground">{ratePerMin}/min</strong></span>}
+                    {lastActivityAt && <span>Last activity: {new Date(lastActivityAt).toLocaleString()}</span>}
+                    {nextRetryAt && <span className="text-amber-500">Next retry: {new Date(nextRetryAt).toLocaleTimeString()}</span>}
+                  </div>
+                  {lastError && (
+                    <span className="text-rose-500 truncate max-w-md" title={lastError}>
+                      Last error: {lastError}
+                    </span>
+                  )}
                 </div>
               </Card>
             );

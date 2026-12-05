@@ -4,6 +4,18 @@ import { verifyTwilioWebhookSignature } from '../../../../../lib/services/twilio
 
 export const dynamic = 'force-dynamic';
 
+const TWILIO_STATUS_EVENT_MAP = {
+  queued: { type: 'CALL_INITIATED', label: 'Outbound call queued/initiated' },
+  initiated: { type: 'CALL_INITIATED', label: 'Outbound call initiated' },
+  ringing: { type: 'CALL_RINGING', label: 'Call ringing' },
+  'in-progress': { type: 'CALL_ANSWERED', label: 'Call answered' },
+  answered: { type: 'CALL_ANSWERED', label: 'Call answered' },
+  'no-answer': { type: 'CALL_UNANSWERED', label: 'Call unanswered (no answer)' },
+  busy: { type: 'CALL_UNANSWERED', label: 'Call unanswered (busy)' },
+  canceled: { type: 'CALL_UNANSWERED', label: 'Call canceled' },
+  failed: { type: 'CALL_FAILED', label: 'Call failed' },
+};
+
 export async function POST(request) {
   try {
     const url = request.url;
@@ -15,14 +27,13 @@ export async function POST(request) {
       params[key] = value;
     }
 
-    // Cryptographic signature validation
     const isValid = verifyTwilioWebhookSignature(url, params, signature);
     if (!isValid) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Invalid Twilio signature' }, { status: 401 });
     }
 
     const callSid = params.CallSid;
-    const callStatus = params.CallStatus;
+    const callStatus = String(params.CallStatus || '').toLowerCase().trim();
     const callDuration = params.CallDuration ? parseInt(params.CallDuration, 10) : 0;
     const recordingUrl = params.RecordingUrl || '';
     const recordingSid = params.RecordingSid || '';
@@ -52,20 +63,37 @@ export async function POST(request) {
       console.error('[Twilio Status Webhook] Database update error:', updateErr.message);
     }
 
-    if (updatedCall && updatedCall.lead_id && callStatus === 'completed') {
-      await supabaseAdmin.from('activity_logs').insert({
-        lead_id: updatedCall.lead_id,
-        user_id: updatedCall.user_id || null,
-        type: 'CALL_COMPLETED',
-        description: `Call completed (${callDuration || 0}s)${recordingUrl ? ' with recording' : ''}`,
-        metadata: {
-          callSid,
-          duration: callDuration,
-          recordingUrl,
-          recordingSid,
-          recordingDuration,
-        },
-      });
+    if (updatedCall && updatedCall.lead_id && callStatus) {
+      let eventType = TWILIO_STATUS_EVENT_MAP[callStatus]?.type;
+      let eventDesc = TWILIO_STATUS_EVENT_MAP[callStatus]?.label;
+
+      if (callStatus === 'completed') {
+        if (callDuration > 0) {
+          eventType = 'CALL_COMPLETED';
+          eventDesc = `Call completed (${callDuration}s)${recordingUrl ? ' with recording' : ''}`;
+        } else {
+          eventType = 'CALL_UNANSWERED';
+          eventDesc = 'Call ended without answer (0s)';
+        }
+      }
+
+      if (eventType) {
+        await supabaseAdmin.from('activity_logs').insert({
+          lead_id: updatedCall.lead_id,
+          user_id: updatedCall.user_id || null,
+          type: eventType,
+          description: eventDesc,
+          metadata: {
+            callSid,
+            callStatus,
+            duration: callDuration,
+            recordingUrl,
+            recordingSid,
+            recordingDuration,
+          },
+          created_at: nowIso,
+        });
+      }
     }
 
     return new Response('<Response></Response>', {

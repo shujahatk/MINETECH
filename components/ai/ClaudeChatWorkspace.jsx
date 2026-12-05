@@ -289,7 +289,7 @@ export default function ClaudeChatWorkspace() {
       if (convId) url.searchParams.set('c', convId);
       else url.searchParams.delete('c');
       window.history.replaceState({}, '', url.toString());
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Load conversations on mount and restore URL-selected or most recent conversation
@@ -311,7 +311,7 @@ export default function ClaudeChatWorkspace() {
             if (urlId && list.some((c) => c.id === urlId)) {
               targetId = urlId;
             }
-          } catch (_) {}
+          } catch (_) { }
           selectConversation(targetId);
         }
       }
@@ -431,7 +431,7 @@ export default function ClaudeChatWorkspace() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: newModelId }),
         });
-      } catch (err) {}
+      } catch (err) { }
     }
   };
 
@@ -599,11 +599,10 @@ export default function ClaudeChatWorkspace() {
                 <div
                   key={conv.id}
                   onClick={() => selectConversation(conv.id)}
-                  className={`group relative flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-primary/10 text-primary font-medium'
-                      : 'text-foreground/80 hover:bg-muted/80'
-                  }`}
+                  className={`group relative flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors cursor-pointer ${isActive
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 'text-foreground/80 hover:bg-muted/80'
+                    }`}
                 >
                   <div className="flex items-center gap-2 truncate pr-2">
                     <MessageSquare
@@ -693,11 +692,10 @@ export default function ClaudeChatWorkspace() {
                   type="button"
                   id={`model-select-${m.id}`}
                   onClick={() => handleModelSwitch(m.id)}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-all flex items-center gap-1.5 ${
-                    selectedModel === m.id
-                      ? 'bg-card text-foreground shadow-sm border border-border font-semibold text-primary'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  className={`px-3 py-1 rounded text-xs font-medium transition-all flex items-center gap-1.5 ${selectedModel === m.id
+                    ? 'bg-card text-foreground shadow-sm border border-border font-semibold text-primary'
+                    : 'text-muted-foreground hover:text-foreground'
+                    }`}
                   title={m.desc}
                 >
                   <span>{m.name}</span>
@@ -769,11 +767,10 @@ export default function ClaudeChatWorkspace() {
                     )}
 
                     <div
-                      className={`relative max-w-[85%] rounded-2xl px-4 py-3 leading-relaxed ${
-                        isUser
-                          ? 'bg-primary text-primary-foreground rounded-br-sm'
-                          : 'bg-card border border-border text-foreground shadow-sm rounded-bl-sm'
-                      }`}
+                      className={`relative max-w-[85%] rounded-2xl px-4 py-3 leading-relaxed ${isUser
+                        ? 'bg-primary text-primary-foreground rounded-br-sm'
+                        : 'bg-card border border-border text-foreground shadow-sm rounded-bl-sm'
+                        }`}
                     >
                       {/* Live CRM Tools Consulted */}
                       {!isUser && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0 && (

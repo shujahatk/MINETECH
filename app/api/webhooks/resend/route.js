@@ -224,6 +224,20 @@ export async function executeWebhookEventProcessing(eventType, data, eventUnique
     };
   }
 
+  // Resolve lead_id for chronological activity_logs
+  let resolvedLeadId = recipient?.lead_id || emailMessage?.lead_id || null;
+  if (!resolvedLeadId && recipientEmail) {
+    try {
+      const { data: matchedLead } = await supabaseAdmin
+        .from('leads')
+        .select('id')
+        .ilike('email', recipientEmail)
+        .limit(1)
+        .maybeSingle();
+      resolvedLeadId = matchedLead?.id || null;
+    } catch (e) {}
+  }
+
   // Process Events
   if (eventType.includes('delivered') || eventType.includes('email.delivered')) {
     if (recipient && recipient.status !== 'DELIVERED') {
@@ -241,6 +255,15 @@ export async function executeWebhookEventProcessing(eventType, data, eventUnique
         .from('email_messages')
         .update({ status: 'delivered' })
         .eq('id', emailMessage.id);
+    }
+    if (resolvedLeadId) {
+      await supabaseAdmin.from('activity_logs').insert({
+        lead_id: resolvedLeadId,
+        type: 'EMAIL_DELIVERED',
+        description: `Email delivered to ${recipientEmail || 'recipient'}`,
+        metadata: { messageId, eventUniqueKey, campaignId: recipient?.campaign_id || null },
+        created_at: nowIso,
+      });
     }
   } else if (eventType.includes('opened') || eventType.includes('email.opened')) {
     if (recipient) {
@@ -260,6 +283,15 @@ export async function executeWebhookEventProcessing(eventType, data, eventUnique
         .update({ status: 'opened' })
         .eq('id', emailMessage.id);
     }
+    if (resolvedLeadId) {
+      await supabaseAdmin.from('activity_logs').insert({
+        lead_id: resolvedLeadId,
+        type: 'EMAIL_OPENED',
+        description: `Email opened by ${recipientEmail || 'recipient'}`,
+        metadata: { messageId, eventUniqueKey, campaignId: recipient?.campaign_id || null },
+        created_at: nowIso,
+      });
+    }
   } else if (eventType.includes('clicked') || eventType.includes('email.clicked')) {
     if (recipient) {
       const isFirstClick = !recipient.clicked_at;
@@ -278,6 +310,15 @@ export async function executeWebhookEventProcessing(eventType, data, eventUnique
         .update({ status: 'clicked' })
         .eq('id', emailMessage.id);
     }
+    if (resolvedLeadId) {
+      await supabaseAdmin.from('activity_logs').insert({
+        lead_id: resolvedLeadId,
+        type: 'EMAIL_CLICKED',
+        description: `Email link clicked by ${recipientEmail || 'recipient'}`,
+        metadata: { messageId, eventUniqueKey, campaignId: recipient?.campaign_id || null },
+        created_at: nowIso,
+      });
+    }
   } else if (eventType.includes('bounced') || eventType.includes('bounce') || eventType.includes('email.bounced')) {
     if (recipient) {
       await supabaseAdmin
@@ -294,6 +335,15 @@ export async function executeWebhookEventProcessing(eventType, data, eventUnique
         .from('email_messages')
         .update({ status: 'bounced' })
         .eq('id', emailMessage.id);
+    }
+    if (resolvedLeadId) {
+      await supabaseAdmin.from('activity_logs').insert({
+        lead_id: resolvedLeadId,
+        type: 'EMAIL_BOUNCED',
+        description: `Email bounced for ${recipientEmail || 'recipient'}`,
+        metadata: { messageId, eventUniqueKey, campaignId: recipient?.campaign_id || null },
+        created_at: nowIso,
+      });
     }
 
     if (recipientEmail) {

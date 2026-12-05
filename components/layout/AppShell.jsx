@@ -74,7 +74,7 @@ export default function AppShell({ children }) {
   useEffect(() => {
     try {
       setCollapsed(localStorage.getItem('minetech-sidebar') === 'collapsed');
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function AppShell({ children }) {
       .then((j) => {
         if (j.user) setUser(j.user);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [isLoginPage]);
 
   // Sidebar badge: one head-only COUNT query (not the full inbox payload), paused while the tab is hidden.
@@ -102,7 +102,7 @@ export default function AppShell({ children }) {
         const data = await res.json();
         setUnreadCount(data.unreadCount || 0);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function AppShell({ children }) {
   const handleLogout = async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {}
+    } catch { }
     window.location.href = '/login';
   };
 
@@ -123,7 +123,7 @@ export default function AppShell({ children }) {
     setCollapsed(next);
     try {
       localStorage.setItem('minetech-sidebar', next ? 'collapsed' : 'expanded');
-    } catch {}
+    } catch { }
   };
 
   if (isLoginPage) return children;
@@ -153,11 +153,10 @@ export default function AppShell({ children }) {
                   title={compact ? label : undefined}
                   aria-label={compact ? label : undefined}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative flex min-h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
-                    isActive
-                      ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-                      : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'
-                  } ${compact ? 'justify-center px-0' : ''}`}
+                  className={`group relative flex min-h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${isActive
+                    ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
+                    : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'
+                    } ${compact ? 'justify-center px-0' : ''}`}
                 >
                   {/* Active rail: small, brand-coloured, fades in with the route change */}
                   {isActive && (
@@ -167,9 +166,8 @@ export default function AppShell({ children }) {
                     />
                   )}
                   <Icon
-                    className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
-                      isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground group-hover:scale-110'
-                    }`}
+                    className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground group-hover:scale-110'
+                      }`}
                     aria-hidden="true"
                   />
                   {!compact && <span className="flex-1 truncate">{label}</span>}
@@ -201,9 +199,8 @@ export default function AppShell({ children }) {
 
       {/* Main Desktop Sidebar */}
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-200 ease-out lg:flex ${
-          collapsed ? 'w-[64px]' : 'w-[232px]'
-        }`}
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-200 ease-out lg:flex ${collapsed ? 'w-[64px]' : 'w-[232px]'
+          }`}
       >
         {/* Brand Header */}
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border px-3.5">
