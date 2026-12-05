@@ -581,7 +581,7 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
         <option value="">All campaigns</option>
         {options.campaigns.map((c) => (
           <option key={c.id} value={c.id}>
-            {c.name} ({c.leadCount ?? c.totalLeads ?? 0})
+            {c.displayName || c.name} ({c.leadCount ?? c.totalLeads ?? 0})
           </option>
         ))}
       </FilterSelect>
@@ -741,7 +741,7 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
   const activeCampaignObj = options.campaigns.find((c) => c.id === filters.campaign);
 
   const emptyTitle = filters.campaign
-    ? `No leads found in campaign "${activeCampaignObj?.name || 'Selected Campaign'}"`
+    ? `No leads found in campaign "${activeCampaignObj?.displayName || activeCampaignObj?.name || 'Selected Campaign'}"`
     : hasFilters
       ? (isBoard ? 'No opportunities match your filters' : 'No leads match your filters')
       : (isBoard ? 'No opportunities yet' : 'No leads yet');

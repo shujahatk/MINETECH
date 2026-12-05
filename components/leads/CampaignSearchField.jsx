@@ -80,20 +80,22 @@ export default function CampaignSearchField({
   // Sync input text when external selectedCampaignId changes
   useEffect(() => {
     if (activeCampaign) {
-      setQuery(activeCampaign.name);
+      setQuery(activeCampaign.displayName || activeCampaign.name);
     } else if (!selectedCampaignId) {
       setQuery('');
     }
   }, [activeCampaign, selectedCampaignId]);
 
-  // Filter campaigns with partial-name matching and optional status matching
+  // Filter campaigns with partial-name matching and optional status/ID matching
   const filteredCampaigns = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return campaigns;
     return campaigns.filter(
       (c) =>
+        (c.displayName || c.name || '').toLowerCase().includes(q) ||
         (c.name || '').toLowerCase().includes(q) ||
-        (c.status || '').toLowerCase().includes(q)
+        (c.status || '').toLowerCase().includes(q) ||
+        (c.id || '').toLowerCase().includes(q)
     );
   }, [campaigns, query]);
 
@@ -317,7 +319,7 @@ export default function CampaignSearchField({
                             <Megaphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           )}
                           <span className="truncate">
-                            <HighlightMatch text={camp.name} query={query} />
+                            <HighlightMatch text={camp.displayName || camp.name} query={query} />
                           </span>
                         </div>
 
@@ -351,7 +353,7 @@ export default function CampaignSearchField({
                 Showing:
               </span>
               <span className="font-semibold text-amber-400">
-                {activeCampaign.name}
+                {activeCampaign.displayName || activeCampaign.name}
               </span>
               <span
                 className={`rounded border px-1.5 py-0.2 text-[9px] font-bold uppercase ${getCampaignStatusBadge(

@@ -249,22 +249,17 @@ export function useLeads({ enabled = true, view, filters, page, limit, sortBy, s
   };
 }
 
-/** Owners + campaigns for the filter dropdowns — loaded once per session, not per render. */
-let filterOptionsPromise = null;
+/** Owners + campaigns for the filter dropdowns — fetched fresh on mount so new/updated campaigns always appear. */
 export function useLeadFilterOptions() {
   const [options, setOptions] = useState({ owners: [], campaigns: [] });
   useEffect(() => {
     let alive = true;
-    if (!filterOptionsPromise) {
-      filterOptionsPromise = fetch('/api/leads/filters')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => j?.data || null)
-        .catch(() => null);
-    }
-    filterOptionsPromise.then((d) => {
-      if (alive && d) setOptions(d);
-      if (!d) filterOptionsPromise = null; // allow a retry next mount
-    });
+    fetch('/api/leads/filters', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (alive && j?.data) setOptions(j.data);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
