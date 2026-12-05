@@ -164,6 +164,24 @@ function LeadRowImpl({ lead, selected, isActive = false, today, onToggle, onOpen
         <div className="truncate text-xs text-muted-foreground">{lead.email || '—'}</div>
       </td>
 
+      <td className="hidden max-w-[170px] border-b border-border/60 px-3 py-2 xl:table-cell">
+        {Array.isArray(lead.campaigns) && lead.campaigns.length > 0 ? (
+          <div className="flex items-center gap-1 min-w-0">
+            <span
+              className="truncate rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-foreground max-w-[130px]"
+              title={lead.campaigns.map((c) => `${c.name} (${c.enrollmentStatus})`).join(', ')}
+            >
+              {(lead.campaignEnrollment || lead.campaigns[0]).name}
+            </span>
+            {lead.campaigns.length > 1 && (
+              <span className="shrink-0 text-[10px] font-mono text-muted-foreground">+{lead.campaigns.length - 1}</span>
+            )}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground/50">—</span>
+        )}
+      </td>
+
       <td className="whitespace-nowrap border-b border-border/60 px-3 py-2">
         <StatusBadge status={lead.status} label={statusLabel(lead.status)} size="sm" />
         {lead.isDnc && (
@@ -223,9 +241,8 @@ function LeadRowImpl({ lead, selected, isActive = false, today, onToggle, onOpen
       <td className="w-8 border-b border-border/60 pr-3 text-right">
         <ChevronRight
           aria-hidden="true"
-          className={`h-4 w-4 transition-all duration-100 group-hover:translate-x-0.5 group-hover:text-foreground ${
-            isActive ? 'text-primary' : 'text-muted-foreground/30'
-          }`}
+          className={`h-4 w-4 transition-all duration-100 group-hover:translate-x-0.5 group-hover:text-foreground ${isActive ? 'text-primary' : 'text-muted-foreground/30'
+            }`}
         />
       </td>
     </tr>

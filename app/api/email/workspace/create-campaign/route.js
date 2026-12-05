@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/middleware/authGuard';
 import { supabaseAdmin } from '@/lib/supabase';
-import { createCampaign, launchCampaign } from '@/lib/services/campaignService';
+import { createCampaign, launchCampaign, generateDefaultCampaignName } from '@/lib/services/campaignService';
 import { normalizeEmailParagraphs, formatBodyHtml } from '@/lib/services/personalizedEmailExtractor';
 
 export const dynamic = 'force-dynamic';
@@ -145,8 +145,8 @@ export async function POST(request) {
       );
     }
 
-    // 3. Create the campaign strictly as DRAFT
-    const campaignName = name?.trim() || `Personalized Outreach — ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    // 3. Create the campaign strictly as DRAFT (auto-generating meaningful name + timestamp if blank)
+    const campaignName = (name && name.trim()) ? name.trim() : generateDefaultCampaignName('Personalized Outreach');
     
     const resolvedSender = sender || {
       name: (senderName || 'Rauf').trim(),

@@ -3,6 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { mapCsvHeaders, normalizePhoneNumber } from '@/lib/services/leadService';
 import { scoreBatchWithClaude } from '@/lib/services/leadScoringService';
 import { requireAuth } from '@/lib/middleware/authGuard';
+import { generateDefaultCampaignName } from '@/lib/services/campaignService';
+import { invalidateFilterOptionsCache } from '@/lib/services/leadListService';
 import csv from 'csv-parser';
 import { Readable } from 'stream';
 
@@ -27,6 +29,8 @@ export async function POST(request) {
     }
 
     const defaultTags = formData.get('tags') ? formData.get('tags').split(',').map((t) => t.trim()).filter(Boolean) : [];
+    const submittedCampaignName = String(formData.get('campaignName') || '').trim();
+    const shouldCreateCampaign = String(formData.get('createCampaign') ?? 'true').toLowerCase() !== 'false';
     const defaultClassification = (
       formData.get('defaultClassification') ||
       formData.get('classification') ||
@@ -110,27 +114,24 @@ export async function POST(request) {
       }
     }
 
-    // Pre-fetch all emails, phones, and company names from Supabase for fast deduplication
+    // Pre-fetch all master leads from Supabase for identity matching & multi-campaign enrollment
     const { data: existingLeads } = await supabaseAdmin
       .from('leads')
-      .select('email, phone, company');
+      .select('id, email, phone, company, full_name, custom_fields');
 
-    const existingEmails = new Set(
-      (existingLeads || [])
-        .map((l) => (l.email || '').toLowerCase().trim())
-        .filter(Boolean)
-    );
-    const existingPhones = new Set(
-      (existingLeads || [])
-        .map((l) => normalizePhoneNumber(l.phone))
-        .filter(Boolean)
-    );
-    const existingCompanies = new Set(
-      (existingLeads || [])
-        .map((l) => (l.company || '').toLowerCase().trim())
-        .filter(Boolean)
-    );
+    const existingByEmail = new Map();
+    const existingByPhone = new Map();
+    const existingByCompany = new Map();
+    for (const l of existingLeads || []) {
+      const e = (l.email || '').toLowerCase().trim();
+      const p = normalizePhoneNumber(l.phone);
+      const c = (l.company || '').toLowerCase().trim();
+      if (e && !existingByEmail.has(e)) existingByEmail.set(e, l);
+      if (p && !existingByPhone.has(p)) existingByPhone.set(p, l);
+      if (c && !existingByCompany.has(c)) existingByCompany.set(c, l);
+    }
 
+    const matchedExistingLeads = new Map();
     const seenInBatchEmails = new Set();
     const seenInBatchPhones = new Set();
     const seenInBatchCompanies = new Set();
@@ -217,12 +218,26 @@ export async function POST(request) {
         continue;
       }
 
-      const isDuplicate =
-        (email && (existingEmails.has(email) || seenInBatchEmails.has(email))) ||
-        (normalizedPhone && (existingPhones.has(normalizedPhone) || seenInBatchPhones.has(normalizedPhone))) ||
-        (!email && !normalizedPhone && normalizedCompany && (existingCompanies.has(normalizedCompany) || seenInBatchCompanies.has(normalizedCompany)));
+      const existingMatch =
+        (email && existingByEmail.get(email)) ||
+        (normalizedPhone && existingByPhone.get(normalizedPhone)) ||
+        (!email && !normalizedPhone && normalizedCompany && existingByCompany.get(normalizedCompany)) ||
+        null;
 
-      if (isDuplicate) {
+      const isDuplicateInBatch =
+        (email && seenInBatchEmails.has(email)) ||
+        (normalizedPhone && seenInBatchPhones.has(normalizedPhone)) ||
+        (!email && !normalizedPhone && normalizedCompany && seenInBatchCompanies.has(normalizedCompany));
+
+      if (existingMatch) {
+        duplicateRows++;
+        if (!matchedExistingLeads.has(existingMatch.id)) {
+          matchedExistingLeads.set(existingMatch.id, existingMatch);
+        }
+        continue;
+      }
+
+      if (isDuplicateInBatch) {
         duplicateRows++;
         continue;
       }
@@ -354,9 +369,10 @@ export async function POST(request) {
       });
     }
 
-    // 3. Insert Scored Leads into Supabase
+    // 3. Insert Scored Master Leads into Supabase
     let importedCount = 0;
     let insertedLeadIds = [];
+    let insertedRowsFull = [];
     if (scoredLeads.length > 0) {
       const recordsToInsert = scoredLeads.map((l) => ({
         first_name: l.first_name,
@@ -396,29 +412,109 @@ export async function POST(request) {
       const { data: insertedData, error: insertErr } = await supabaseAdmin
         .from('leads')
         .insert(recordsToInsert)
-        .select('id, full_name, company, score');
+        .select('id, full_name, company, email, score, custom_fields');
 
       if (insertErr) {
         console.error('[CSV Import Supabase Insert Error]:', insertErr);
         throw new Error(`Database error saving leads: ${insertErr.message}`);
       }
 
-      importedCount = insertedData ? insertedData.length : recordsToInsert.length;
-      insertedLeadIds = (insertedData || []).map((l) => l.id);
+      insertedRowsFull = insertedData || [];
+      importedCount = insertedRowsFull.length || recordsToInsert.length;
+      insertedLeadIds = insertedRowsFull.map((l) => l.id);
+    }
 
-      // 4. Record Real-Time Activity Log in Supabase (non-blocking)
+    // 4. Automatic Campaign Persistence & Multi-Campaign Master Lead Enrollment
+    let createdCampaign = null;
+    let enrolledCount = 0;
+    const allEnrollableLeads = [
+      ...insertedRowsFull,
+      ...Array.from(matchedExistingLeads.values()),
+    ];
+
+    if (shouldCreateCampaign && allEnrollableLeads.length > 0) {
+      const fileBase = file?.name ? file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() : 'CSV Import';
+      const resolvedCampaignName = submittedCampaignName || generateDefaultCampaignName(fileBase || 'Outreach Campaign');
+      const nowIso = new Date().toISOString();
+
+      const { data: campRow, error: campErr } = await supabaseAdmin
+        .from('email_campaigns')
+        .insert({
+          name: resolvedCampaignName,
+          status: 'DRAFT',
+          subject: `${resolvedCampaignName} — Outbound`,
+          body_html: '<p>Campaign created via lead import.</p>',
+          body_plain: 'Campaign created via lead import.',
+          created_by: assignedUserId,
+          stats: {
+            campaign_type: 'csv_import',
+            original_imported_count: rows.length,
+            new_leads_count: importedCount,
+            reused_master_leads_count: matchedExistingLeads.size,
+            enrolled_count: allEnrollableLeads.length,
+            duplicate_count: duplicateRows,
+            invalid_count: invalidRows,
+            total: allEnrollableLeads.length,
+            totalRecipients: allEnrollableLeads.length,
+            sent: 0,
+            delivered: 0,
+            opened: 0,
+            clicked: 0,
+            replied: 0,
+            bounced: 0,
+            failed: 0,
+          },
+          created_at: nowIso,
+          updated_at: nowIso,
+        })
+        .select('*')
+        .single();
+
+      if (!campErr && campRow) {
+        createdCampaign = campRow;
+        const enrollmentDocs = allEnrollableLeads
+          .filter((l) => l.id)
+          .map((l) => ({
+            campaign_id: campRow.id,
+            lead_id: l.id,
+            email: (l.email || `${l.id}@pending.local`).toLowerCase().trim(),
+            status: 'PENDING',
+            scheduled_at: nowIso,
+            tokens: {
+              company: l.company || '',
+              fullName: l.full_name || '',
+              campaign_classification: l.custom_fields?.classification || 'Unassigned',
+            },
+            created_at: nowIso,
+            updated_at: nowIso,
+          }));
+
+        if (enrollmentDocs.length > 0) {
+          const { error: enrollErr } = await supabaseAdmin
+            .from('email_recipients')
+            .upsert(enrollmentDocs, { onConflict: 'campaign_id,lead_id', ignoreDuplicates: true });
+          if (!enrollErr) enrolledCount = enrollmentDocs.length;
+        }
+        invalidateFilterOptionsCache();
+      }
+    }
+
+    // 5. Record Real-Time Activity Log in Supabase (non-blocking)
+    if (importedCount > 0 || createdCampaign) {
       try {
         await supabaseAdmin
           .from('activity_logs')
           .insert({
             user_id: assignedUserId,
             type: 'LEADS_CSV_IMPORTED',
-            description: `Imported and AI-scored ${importedCount} leads via CSV. High-priority queue updated.`,
+            description: `Imported ${importedCount} new leads (${matchedExistingLeads.size} existing master leads reused)${createdCampaign ? ` and enrolled ${enrolledCount} in campaign "${createdCampaign.name}"` : ''}.`,
             metadata: {
               totalRows: rows.length,
               imported: importedCount,
               duplicates: duplicateRows,
               invalidRows,
+              campaignId: createdCampaign?.id || null,
+              enrolledCount,
             },
           });
       } catch (logErr) {
@@ -428,13 +524,19 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      message: `Import complete. ${importedCount} leads added and AI-scored.`,
+      message: createdCampaign
+        ? `Saved campaign "${createdCampaign.name}" with ${enrolledCount} enrolled leads (${importedCount} new, ${matchedExistingLeads.size} existing master leads).`
+        : `Import complete. ${importedCount} leads added.`,
       data: {
         totalRows: rows.length,
         imported: importedCount,
         duplicates: duplicateRows,
         invalidRows,
         leadIds: insertedLeadIds,
+        campaignId: createdCampaign?.id || null,
+        campaignName: createdCampaign?.name || null,
+        enrolledCount,
+        reusedMasterLeadsCount: matchedExistingLeads.size,
       },
     });
   } catch (err) {

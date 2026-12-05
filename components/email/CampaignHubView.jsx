@@ -50,6 +50,38 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('created_at_desc');
 
+  // Rename Modal / Inline State
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameValue, setRenameValue] = useState('');
+
+  const handleRenameCampaign = async (id) => {
+    const clean = renameValue.trim();
+    if (!clean) {
+      setRenamingId(null);
+      return;
+    }
+    setActionLoading(`${id}-rename`);
+    try {
+      const res = await fetch(`/api/email/campaigns/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: clean }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success('Campaign renamed');
+        setRenamingId(null);
+        fetchCampaigns();
+      } else {
+        toast.error(json.message || 'Could not rename campaign');
+      }
+    } catch (e) {
+      toast.error(`Error renaming: ${e.message}`);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   // Safe Deletion Modal State
   const [campaignToDelete, setCampaignToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -401,16 +433,44 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Link
-                        href={`/email/blasts/${campId}`}
-                        className="text-sm font-semibold text-foreground hover:text-primary transition-colors truncate"
-                      >
-                        {camp.name || 'Untitled Campaign'}
-                      </Link>
+                      {renamingId === campId ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleRenameCampaign(campId);
+                          }}
+                          className="flex items-center gap-1.5"
+                        >
+                          <Input
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            autoFocus
+                            className="h-7 w-56 text-xs"
+                          />
+                          <Button type="submit" size="sm" className="h-7 px-2 text-xs">
+                            Save
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" onClick={() => setRenamingId(null)} className="h-7 px-2 text-xs">
+                            Cancel
+                          </Button>
+                        </form>
+                      ) : (
+                        <Link
+                          href={`/email/blasts/${campId}`}
+                          className="text-sm font-semibold text-foreground hover:text-primary transition-colors truncate"
+                        >
+                          {camp.name || 'Untitled Campaign'}
+                        </Link>
+                      )}
                       <StatusBadge status={statusUpper} />
                       {isAiPersonalized && (
                         <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/25">
                           Personalized
+                        </span>
+                      )}
+                      {camp.created_at && (
+                        <span className="text-[10px] text-muted-foreground">
+                          Created {new Date(camp.created_at).toLocaleDateString()}
                         </span>
                       )}
                     </div>
@@ -482,6 +542,48 @@ export default function CampaignHubView({ onOpenStudio, onOpenCreateModal }) {
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Retry</span>
+                      </Button>
+                    )}
+
+                    <Link href={`/leads?campaign=${campId}`}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs gap-1"
+                        title="View Enrolled Leads in Leads Database"
+                      >
+                        <Users className="w-3 h-3" />
+                        <span>Leads</span>
+                      </Button>
+                    </Link>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setRenamingId(campId);
+                        setRenameValue(camp.name || '');
+                      }}
+                      className="h-7 text-xs"
+                      title="Rename Campaign"
+                    >
+                      Rename
+                    </Button>
+
+                    {['RUNNING', 'PAUSED', 'SCHEDULED'].includes(statusUpper) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={actionLoading === `${campId}-cancel`}
+                        onClick={() => {
+                          if (window.confirm(`Cancel campaign "${camp.name}"?`)) {
+                            handleCampaignAction(campId, 'cancel');
+                          }
+                        }}
+                        className="h-7 text-xs text-amber-500 hover:bg-amber-500/10"
+                        title="Cancel Campaign"
+                      >
+                        Cancel
                       </Button>
                     )}
 

@@ -934,6 +934,7 @@ export default function LeadTable({ initialView = 'table', sectionTitle = null, 
                   <SortHeader label="Company" column="company" sort={sort} onSort={toggleSort} />
                   <PlainHeader>Lead Role</PlainHeader>
                   <PlainHeader className="hidden md:table-cell">Email</PlainHeader>
+                  <PlainHeader className="hidden xl:table-cell">Campaign</PlainHeader>
                   <SortHeader label="Status" column="status" sort={sort} onSort={toggleSort} />
                   <SortHeader label="Priority" column="score" sort={sort} onSort={toggleSort} />
                   <PlainHeader className="hidden xl:table-cell">Owner</PlainHeader>

@@ -69,12 +69,16 @@ export default function CreatePersonalizedCampaignModal({
     if (!canProceed) return;
     setSubmitting(true);
 
+    const resolvedName =
+      name.trim() ||
+      `Personalized Outreach — ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+
     try {
       const res = await fetch('/api/email/workspace/create-campaign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(),
+          name: resolvedName,
           batchId,
           draftIds: selectedDrafts.map((d) => d.id),
           autoLaunch: false, // Strictly DRAFT! Never send automatically.

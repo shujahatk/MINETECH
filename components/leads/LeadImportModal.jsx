@@ -10,6 +10,8 @@ import { invalidateLeadsCache } from '@/components/leads/useLeads';
 
 export default function LeadImportModal({ onClose, onImported, onSuccess }) {
   const [file, setFile] = useState(null);
+  const [campaignName, setCampaignName] = useState('');
+  const [createCampaign, setCreateCampaign] = useState(true);
   const [tags, setTags] = useState('Outbound List, High-Value');
   const [defaultClassification, setDefaultClassification] = useState('Unassigned');
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
   const triggerRefresh = () => {
     try {
       invalidateLeadsCache();
-    } catch (_) {}
+    } catch (_) { }
     if (typeof onImported === 'function') onImported();
     if (typeof onSuccess === 'function') onSuccess();
   };
@@ -75,6 +77,8 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
     formData.append('file', file);
     formData.append('tags', tags);
     formData.append('classification', defaultClassification);
+    formData.append('campaignName', campaignName);
+    formData.append('createCampaign', createCampaign ? 'true' : 'false');
 
     try {
       const res = await fetch('/api/leads/import', {
@@ -154,6 +158,32 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
               </p>
             </div>
 
+            {/* Campaign Persistence & Enrollment */}
+            <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createCampaign}
+                  onChange={(e) => setCreateCampaign(e.target.checked)}
+                  className="rounded border-border text-primary focus:ring-primary h-3.5 w-3.5"
+                />
+                <span className="text-xs font-semibold text-foreground">
+                  Save as Campaign &amp; Enroll All Leads (reuses existing master leads)
+                </span>
+              </label>
+              {createCampaign && (
+                <div>
+                  <Input
+                    type="text"
+                    value={campaignName}
+                    onChange={(e) => setCampaignName(e.target.value)}
+                    placeholder="Campaign name (auto-generated with timestamp if blank)"
+                    className="w-full bg-card border-border text-xs text-foreground placeholder:text-muted-foreground h-8 rounded-lg"
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Tags assign */}
             <div>
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">Assign Outbound Tags</label>
@@ -222,7 +252,9 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
             </div>
             <h4 className="font-semibold text-base text-foreground">Import Complete!</h4>
             <p className="text-xs text-muted-foreground">
-              Prospects have been successfully added to your leads pipeline.
+              {result?.campaignName
+                ? `Saved campaign "${result.campaignName}" with ${result.enrolledCount ?? 0} enrolled leads.`
+                : 'Prospects have been successfully added to your leads pipeline.'}
             </p>
             <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-muted/30 border border-border text-center">
               <div>
