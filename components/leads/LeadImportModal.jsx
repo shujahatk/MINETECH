@@ -1,8 +1,8 @@
 'use client';
 import { ModalFrame } from '@/components/ui/modal-frame';
 
-import React, { useState } from 'react';
-import { X, UploadCloud, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { X, UploadCloud, CheckCircle, AlertCircle, Loader2, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -19,6 +19,7 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
   const [error, setError] = useState('');
   const [analyzingBatch, setAnalyzingBatch] = useState(false);
   const [analyzeMsg, setAnalyzeMsg] = useState('');
+  const [reportFilter, setReportFilter] = useState('ALL');
 
   const triggerRefresh = () => {
     try {
@@ -65,6 +66,7 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
 
   const handleUpload = async (e) => {
     e.preventDefault();
+    if (loading) return;
     if (!file) {
       setError('Please select a CSV file to upload.');
       return;
@@ -102,7 +104,7 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
 
   return (
     <ModalFrame title="Import leads" onClose={handleModalClose}>
-      <div className="bg-card border border-border rounded-xl w-full max-w-lg overflow-hidden shadow-dialog animate-in zoom-in-95 duration-150 text-foreground">
+      <div className={`bg-card border border-border rounded-xl w-full ${result ? 'max-w-3xl' : 'max-w-lg'} overflow-hidden shadow-dialog animate-in zoom-in-95 duration-150 text-foreground`}>
         {/* Header */}
         <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">
           <div className="flex items-center gap-2.5">
@@ -246,56 +248,297 @@ export default function LeadImportModal({ onClose, onImported, onSuccess }) {
             </div>
           </form>
         ) : (
-          <div className="p-6 text-center space-y-4 bg-card">
-            <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mx-auto">
-              <CheckCircle className="h-6 w-6" />
-            </div>
-            <h4 className="font-semibold text-base text-foreground">Import Complete!</h4>
-            <p className="text-xs text-muted-foreground">
-              {result?.campaignName
-                ? `Saved campaign "${result.campaignName}" with ${result.enrolledCount ?? 0} enrolled leads.`
-                : 'Prospects have been successfully added to your leads pipeline.'}
-            </p>
-            <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-muted/30 border border-border text-center">
-              <div>
-                <span className="text-xl font-semibold text-primary font-mono">{result?.imported ?? 0}</span>
-                <span className="text-[10px] text-muted-foreground block">Imported</span>
-              </div>
-              <div>
-                <span className="text-xl font-semibold text-amber-600 font-mono">{result?.duplicates ?? 0}</span>
-                <span className="text-[10px] text-muted-foreground block">Duplicates</span>
-              </div>
-              <div>
-                <span className="text-xl font-semibold text-foreground font-mono">{result?.totalRows ?? 0}</span>
-                <span className="text-[10px] text-muted-foreground block">Total Rows</span>
-              </div>
-            </div>
-
-            {analyzeMsg && (
-              <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-semibold">
-                {analyzeMsg}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={handleBulkAnalyzePostImport}
-                disabled={analyzingBatch}
-                className="w-full h-9 border-primary/40 text-primary hover:bg-primary/10"
-              >
-                {analyzingBatch ? 'Analyzing...' : 'Analyze Imported with MineTech AI'}
-              </Button>
-              <Button
-                onClick={handleModalClose}
-                className="w-full h-9"
-              >
-                Done & View Leads
-              </Button>
-            </div>
-          </div>
+          <ImportReportView
+            result={result}
+            reportFilter={reportFilter}
+            setReportFilter={setReportFilter}
+            analyzeMsg={analyzeMsg}
+            analyzingBatch={analyzingBatch}
+            onAnalyze={handleBulkAnalyzePostImport}
+            onClose={handleModalClose}
+          />
         )}
       </div>
     </ModalFrame>
+  );
+}
+
+function getStatusBadgeClass(status) {
+  switch (status) {
+    case 'IMPORTED':
+      return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+    case 'DUPLICATE_EMAIL':
+      return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+    case 'MISSING_EMAIL':
+    case 'INVALID_EMAIL':
+    case 'INVALID_ROW':
+      return 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20';
+    case 'DATABASE_ERROR':
+      return 'bg-destructive/10 text-destructive border-destructive/20';
+    default:
+      return 'bg-muted text-muted-foreground border-border';
+  }
+}
+
+function escapeCsvCell(val) {
+  const str = String(val ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function ImportReportView({
+  result,
+  reportFilter,
+  setReportFilter,
+  analyzeMsg,
+  analyzingBatch,
+  onAnalyze,
+  onClose,
+}) {
+  const [visibleLimit, setVisibleLimit] = useState(150);
+  const rows = useMemo(() => (Array.isArray(result?.results) ? result.results : []), [result]);
+
+  const filteredRows = useMemo(() => {
+    if (reportFilter === 'ALL') return rows;
+    if (reportFilter === 'IMPORTED') return rows.filter((r) => r.status === 'IMPORTED');
+    if (reportFilter === 'DUPLICATE_EMAIL') return rows.filter((r) => r.status === 'DUPLICATE_EMAIL');
+    if (reportFilter === 'REJECTED') {
+      return rows.filter((r) => ['MISSING_EMAIL', 'INVALID_EMAIL', 'INVALID_ROW'].includes(r.status));
+    }
+    if (reportFilter === 'DATABASE_ERROR') return rows.filter((r) => r.status === 'DATABASE_ERROR');
+    return rows;
+  }, [rows, reportFilter]);
+
+  const visibleRows = useMemo(() => filteredRows.slice(0, visibleLimit), [filteredRows, visibleLimit]);
+  const hasMoreRows = filteredRows.length > visibleLimit;
+
+  const invalidTotal = (result?.invalidEmail ?? 0) + (result?.invalidRows ?? 0);
+  const rejectedTotal = result?.rejected ?? ((result?.missingEmail ?? 0) + invalidTotal);
+  const dbErrors = result?.databaseErrors ?? 0;
+  const hasIssues = dbErrors > 0 || Boolean(result?.campaignError);
+
+  const handleDownloadCsv = () => {
+    const headers = [
+      'Row Number',
+      'Full Name',
+      'Email',
+      'Company',
+      'Status',
+      'Rejection Reason',
+      'Matched Existing Contact',
+      'Matched Lead ID',
+      'Matched Field',
+      'Database Error',
+    ];
+    const lines = [
+      headers.join(','),
+      ...rows.map((r) =>
+        [
+          r.rowNumber,
+          r.fullName,
+          r.email,
+          r.company,
+          r.status,
+          r.rejectionReason || '',
+          r.matchedExistingContact || '',
+          r.matchedLeadId || '',
+          r.matchedField || '',
+          r.databaseError || '',
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lead-import-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="p-5 space-y-4 bg-card">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className={`h-9 w-9 rounded-full border flex items-center justify-center shrink-0 ${hasIssues ? 'bg-amber-500/10 border-amber-500/30 text-amber-500' : 'bg-primary/10 border-primary/20 text-primary'}`}>
+            {hasIssues ? <AlertCircle className="h-5 w-5" /> : <CheckCircle className="h-5 w-5" />}
+          </div>
+          <div>
+            <h4 className="font-semibold text-sm text-foreground">
+              {hasIssues ? 'Import Completed with Warnings' : 'Import Complete'}
+            </h4>
+            <p className="text-[11px] text-muted-foreground">
+              {result?.campaignError
+                ? result.campaignError
+                : result?.campaignName
+                  ? `Saved campaign "${result.campaignName}" with ${result.enrolledCount ?? 0} newly enrolled leads.`
+                  : 'Email-only duplicate detection applied. No rejected rows were saved.'}
+            </p>
+          </div>
+        </div>
+        {rows.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadCsv}
+            className="h-8 gap-1.5 text-xs shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Report CSV
+          </Button>
+        )}
+      </div>
+
+      {/* Summary Grid */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 p-3 rounded-xl bg-muted/30 border border-border text-center">
+        <div>
+          <span className="text-base font-semibold text-foreground font-mono">{result?.totalRows ?? 0}</span>
+          <span className="text-[10px] text-muted-foreground block">Total Rows</span>
+        </div>
+        <div>
+          <span className="text-base font-semibold text-emerald-600 dark:text-emerald-400 font-mono">{result?.imported ?? 0}</span>
+          <span className="text-[10px] text-muted-foreground block">Imported</span>
+        </div>
+        <div>
+          <span className="text-base font-semibold text-amber-600 dark:text-amber-400 font-mono">{result?.duplicates ?? 0}</span>
+          <span className="text-[10px] text-muted-foreground block">Duplicate Emails</span>
+        </div>
+        <div>
+          <span className="text-base font-semibold text-orange-600 dark:text-orange-400 font-mono">{result?.missingEmail ?? 0}</span>
+          <span className="text-[10px] text-muted-foreground block">Missing Email</span>
+        </div>
+        <div>
+          <span className="text-base font-semibold text-orange-600 dark:text-orange-400 font-mono">{invalidTotal}</span>
+          <span className="text-[10px] text-muted-foreground block">Invalid Rows</span>
+        </div>
+        <div>
+          <span className="text-base font-semibold text-destructive font-mono">{dbErrors}</span>
+          <span className="text-[10px] text-muted-foreground block">DB Failures</span>
+        </div>
+      </div>
+
+      {/* Filter Tabs */}
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: `All rows (${rows.length})` },
+              { id: 'IMPORTED', label: `Imported (${result?.imported ?? 0})` },
+              { id: 'DUPLICATE_EMAIL', label: `Duplicates (${result?.duplicates ?? 0})` },
+              { id: 'REJECTED', label: `Rejected (${rejectedTotal})` },
+              { id: 'DATABASE_ERROR', label: `Failed (${dbErrors})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setReportFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${reportFilter === tab.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-muted/30 text-muted-foreground border-border hover:text-foreground'
+                  }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-60 overflow-y-auto rounded-lg border border-border">
+            <table className="w-full text-left text-[11px]">
+              <thead className="sticky top-0 bg-muted/90 backdrop-blur border-b border-border text-muted-foreground">
+                <tr>
+                  <th className="px-2.5 py-1.5 font-medium">#</th>
+                  <th className="px-2.5 py-1.5 font-medium">Contact / Email</th>
+                  <th className="px-2.5 py-1.5 font-medium">Company</th>
+                  <th className="px-2.5 py-1.5 font-medium">Status</th>
+                  <th className="px-2.5 py-1.5 font-medium">Details / Match</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">
+                      No rows match this filter.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleRows.map((row) => (
+                    <tr key={row.rowNumber} className="hover:bg-muted/20">
+                      <td className="px-2.5 py-1.5 font-mono text-muted-foreground">{row.rowNumber}</td>
+                      <td className="px-2.5 py-1.5">
+                        <div className="font-medium text-foreground truncate max-w-[160px]">{row.fullName || '—'}</div>
+                        <div className="text-[10px] text-muted-foreground font-mono truncate max-w-[160px]">{row.email || '—'}</div>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-foreground truncate max-w-[130px]">{row.company || '—'}</td>
+                      <td className="px-2.5 py-1.5">
+                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${getStatusBadgeClass(row.status)}`}>
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-muted-foreground">
+                        {row.rejectionReason && <div className="text-foreground">{row.rejectionReason}</div>}
+                        {row.matchedExistingContact && (
+                          <div className="text-[10px]">
+                            Matched: <span className="font-medium text-foreground">{row.matchedExistingContact}</span>
+                            {row.matchedField ? ` (${row.matchedField})` : ''}
+                            {row.matchedLeadId ? <span className="font-mono ml-1 text-muted-foreground">[{row.matchedLeadId.slice(0, 8)}]</span> : null}
+                          </div>
+                        )}
+                        {!row.rejectionReason && row.status === 'IMPORTED' && (
+                          <span className="text-emerald-600 dark:text-emerald-400">Saved to CRM</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          {hasMoreRows && (
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+              <span>Showing {visibleRows.length} of {filteredRows.length} rows</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleLimit((n) => n + 150)}
+                className="h-7 text-[11px]"
+              >
+                Show 150 more
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {analyzeMsg && (
+        <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-semibold text-center">
+          {analyzeMsg}
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+        {(result?.leadIds?.length ?? 0) > 0 && (
+          <Button
+            variant="outline"
+            onClick={onAnalyze}
+            disabled={analyzingBatch}
+            className="w-full h-9 border-primary/40 text-primary hover:bg-primary/10"
+          >
+            {analyzingBatch ? 'Analyzing...' : 'Analyze Imported with MineTech AI'}
+          </Button>
+        )}
+        <Button
+          onClick={onClose}
+          className="w-full h-9"
+        >
+          Done & View Leads
+        </Button>
+      </div>
+    </div>
   );
 }
